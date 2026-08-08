@@ -1,0 +1,35 @@
+services:
+  nevod_node:
+    build: .
+    container_name: nevod_node
+    restart: always
+    ports:
+      - "8765:8765"
+      - "8766:8766"
+    volumes:
+      - ./data:/app/data
+    environment:
+      - NEVOD_ADDRESS=178.104.85.164:8765
+      - NEVOD_BIND=0.0.0.0
+      # Address handed to *cells* (app users) in invite tokens instead of the raw
+      # NEVOD_ADDRESS above — this one goes through nginx (real cert, port 443,
+      # not the bare node port), so clients need no TLS pinning at all. Node-to-
+      # node join/gossip still uses NEVOD_ADDRESS unchanged.
+      - NEVOD_PUBLIC_CLIENT_ADDR=178-104-85-164.sslip.io/nevod-ws
+      - NEVOD_ADMIN_PASSWORD=${NEVOD_ADMIN_PASSWORD:-}
+      - TURN_SECRET=${TURN_SECRET:-}
+      - NEVOD_ALIASES=/app/data/aliases.json
+      # APNs push notifications
+      - APNS_KEY_ID=ST4993S5DD
+      - APNS_TEAM_ID=EHL866FYNR
+      - APNS_BUNDLE_ID=com.avk.Nevod
+      - APNS_PRIVATE_KEY=/app/data/AuthKey_ST4993S5DD.p8
+      - APNS_SANDBOX=true
+    networks:
+      - default
+      - proxy
+
+networks:
+  default:
+  proxy:
+    external: true

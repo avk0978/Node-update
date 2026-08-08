@@ -1,0 +1,33 @@
+CLAUDE.md
+__pycache__/
+*.pyc
+*.db
+*.db-shm
+*.db-wal
+venv/
+.venv/
+# identity files — contain private keys, never commit
+*.json
+data/
+!installer/data/
+!installer/data/**
+# public, signed release manifest — not a secret, must be committed (see
+# update_checker.py / nevod.py release sign). RELEASE.sig isn't matched by
+# *.json but listed for clarity.
+!RELEASE.json
+!RELEASE.sig
+
+# PyInstaller build output — generated binaries, not source
+installer/build/
+installer/dist/
+/build/
+/dist/
+# generated PDFs and scripts
+*.pdf
+generate_*.py
+# macOS
+.DS_Store
+# Xcode user data
+xcuserdata/
+*.xcuserstate
+DerivedData/
