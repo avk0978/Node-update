@@ -12,7 +12,7 @@ EMAIL="${1:-}"
 NEVOD_DIR="${NEVOD_DIR:-/root/Nevod}"
 # https (not git@) so a fresh box with no SSH deploy key can still clone —
 # this repo is public, no auth needed to read it.
-NEVOD_REPO_URL="${NEVOD_REPO_URL:-https://github.com/avk0978/Nevod.git}"
+NEVOD_REPO_URL="${NEVOD_REPO_URL:-https://github.com/avk0978/Node-update.git}"
 # Optional: a second git remote (e.g. mirrored on your own infrastructure)
 # update_checker.py falls back to if github.com itself becomes unreachable.
 # Only the SIGNATURE (see update_checker.py's own doc comment) is trusted —

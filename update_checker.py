@@ -42,7 +42,7 @@ log = logging.getLogger("update_checker")
 MAINTAINER_PUBLIC_KEY_HEX = "785dfb3a8e38a28bba78ff18d9d2ddb5c512bd99d9819c03ea4ba1224cae8ee7"
 
 REPO_DIR = Path(__file__).resolve().parent
-GITHUB_RAW_BASE = "https://raw.githubusercontent.com/avk0978/Nevod/master"
+GITHUB_RAW_BASE = "https://raw.githubusercontent.com/avk0978/Node-update/master"
 COMPOSE_FILE = "docker-compose.nevod.yml"
 ADMIN_PORT = 8766
 
