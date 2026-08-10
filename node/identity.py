@@ -113,12 +113,12 @@ class NodeIdentity:
             "tls_fingerprint": self.tls_fingerprint,
         }
         os.makedirs(os.path.dirname(path), exist_ok=True) if os.path.dirname(path) else None
-        with open(path, "w") as f:
-            json.dump(data, f, indent=2)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
 
     @classmethod
     def load(cls, path: str) -> "NodeIdentity":
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         signing_priv = signing_priv_from_bytes(bytes.fromhex(data["signing_priv"]))
         signing = SigningKeypair(
@@ -191,12 +191,12 @@ class CellIdentity:
             "name":         self.name,
         }
         os.makedirs(os.path.dirname(path), exist_ok=True) if os.path.dirname(path) else None
-        with open(path, "w") as f:
-            json.dump(data, f, indent=2)
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(data, f, indent=2, ensure_ascii=False)
 
     @classmethod
     def load(cls, path: str) -> "CellIdentity":
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             data = json.load(f)
         signing_priv = signing_priv_from_bytes(bytes.fromhex(data["signing_priv"]))
         signing = SigningKeypair(

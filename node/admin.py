@@ -101,6 +101,14 @@ button:hover{opacity:.8}
 .used{opacity:.4;text-decoration:line-through}
 .tag-ok{color:#3fb950;font-size:11px}
 .tag-no{color:#f85149;font-size:11px}
+.tag-warn{color:#d29922;font-size:11px}
+#diag-body .dot{margin-right:8px}
+#diag-body .ok .dot{background:#3fb950}
+#diag-body .warn .dot{background:#d29922}
+#diag-body .fail .dot{background:#f85149}
+#diag-body .diag-row{padding:10px 16px;border-bottom:1px solid #161b22;font-size:13px}
+#diag-body .diag-row:last-child{border-bottom:none}
+#diag-body .diag-detail{color:#8b949e;font-size:11px;margin-top:4px;margin-left:16px}
 .qr-wrap{text-align:center;padding:12px 16px}
 #qr-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.85);
   z-index:100;align-items:center;justify-content:center;flex-direction:column;gap:16px}
@@ -204,6 +212,17 @@ button:hover{opacity:.8}
       <thead><tr><th>cell_id</th><th>Кем приглашён</th><th>Вошёл</th><th>Может приглашать</th><th></th></tr></thead>
       <tbody id="allowed-body"></tbody>
     </table>
+  </section>
+
+  <!-- Самодиагностика -->
+  <section>
+    <h2>Самодиагностика
+      <button id="diag-btn" onclick="runDiagnostics()" style="background:#1a2a3a;color:#58a6ff;margin-left:auto">Проверить</button>
+    </h2>
+    <div id="diag-body">
+      <div class="diag-row" style="color:#484f58">Нажмите «Проверить» — займёт до ~10 секунд (проверка внешней доступности ждёт ответ пира).</div>
+    </div>
+    <div id="diag-err" class="err"></div>
   </section>
 
   <!-- Логи -->
@@ -452,6 +471,33 @@ async function toggleInvite(cell_id, current){
   loadAllowed();
 }
 
+// ── self-diagnostics ────────────────────────────────────────────────
+async function runDiagnostics(){
+  const btn = document.getElementById('diag-btn');
+  const body = document.getElementById('diag-body');
+  const err = document.getElementById('diag-err');
+  err.textContent = '';
+  btn.disabled = true;
+  body.innerHTML = '<div class="diag-row" style="color:#484f58">Проверяю…</div>';
+  try{
+    const r = await fetch('/nevod-admin/api/diagnostics');
+    const data = await r.json();
+    body.innerHTML = '';
+    for(const c of data.checks){
+      const row = document.createElement('div');
+      row.className = 'diag-row ' + c.status;
+      row.innerHTML = `<span class="dot"></span><b>${esc(c.label)}</b>
+        <div class="diag-detail">${esc(c.detail)}</div>`;
+      body.appendChild(row);
+    }
+  }catch(e){
+    err.textContent = 'Не удалось получить результаты: ' + e;
+    body.innerHTML = '';
+  }finally{
+    btn.disabled = false;
+  }
+}
+
 // ── logs ─────────────────────────────────────────────────────────────
 async function loadLogs(){
   const r = await fetch('/nevod-admin/api/logs');
@@ -635,6 +681,11 @@ class AdminServer:
             ]
         })
 
+    async def _handle_diagnostics(self, _req):
+        from .diagnostics import run_diagnostics
+        checks = await run_diagnostics(self._node)
+        return web.json_response({"checks": checks})
+
     async def _handle_join_node(self, request: web.Request):
         """Join this already-running node to another network by invite token —
         node.join() was previously only ever called once, at initial startup
@@ -762,6 +813,7 @@ class AdminServer:
         app.router.add_get("/nevod-admin/api/node-invites",                         self._handle_list_node_invites)
         app.router.add_get("/nevod-admin/api/nodes",                                self._handle_list_nodes)
         app.router.add_post("/nevod-admin/api/join-node",                           self._handle_join_node)
+        app.router.add_get("/nevod-admin/api/diagnostics",                          self._handle_diagnostics)
         app.router.add_get("/nevod-admin/api/allowed",                              self._handle_list_allowed)
         app.router.add_post("/nevod-admin/api/allowed/{cell_id}/invite-right",      self._handle_toggle_invite_right)
         app.router.add_get("/nevod-admin/api/logs",                                 self._handle_logs)

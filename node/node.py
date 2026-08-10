@@ -31,7 +31,8 @@ from .protocol import (Packet, T, pack, unpack, encode_payload, decode_payload,
                         make_turn_relay_request, make_turn_relay_response,
                         make_group_members_response, sign_packet,
                         make_node_register, make_node_cert, make_push_relay_request,
-                        make_node_list_response)
+                        make_node_list_response, make_reachability_probe,
+                        make_reachability_result)
 from . import push as _push
 
 log = logging.getLogger(__name__)
@@ -77,6 +78,9 @@ class Node:
         self._turn_relay_times: dict[str, float] = {}
         # request_id → Future, for our own outstanding TURN_RELAY_REQUESTs
         self._pending_turn_futures: dict[str, asyncio.Future] = {}
+        # peer_node_id → Future, for our own outstanding REACHABILITY_PROBEs — one
+        # in-flight probe per peer is all self-diagnostics ever needs at once
+        self._pending_reachability: dict[str, asyncio.Future] = {}
 
     @classmethod
     async def create(cls, identity_path: str, db_path: str,
@@ -356,6 +360,12 @@ class Node:
         elif t == T.TURN_RELAY_RESPONSE:
             await self._handle_turn_relay_response(pkt)
 
+        elif t == T.REACHABILITY_PROBE:
+            await self._handle_reachability_probe(pkt, conn)
+
+        elif t == T.REACHABILITY_RESULT:
+            await self._handle_reachability_result(pkt)
+
         else:
             log.debug("unhandled packet type: %s from %s", t, pkt.from_addr[:16])
 
@@ -442,6 +452,78 @@ class Node:
         except Exception as e:
             log.info("reachability test failed for %s at %s: %s", node_id[:8], address, e)
             return False
+
+    async def probe_reachability_via(self, peer_node_id: str, timeout: float = 10.0) -> Optional[bool]:
+        """Self-diagnostics entry point: ask an already-known peer to dial OUR OWN
+        advertised address and report whether it worked. Returns None (not False) if
+        the peer itself couldn't be reached or never answered — that's "inconclusive",
+        distinct from "peer answered: no, your address doesn't work"."""
+        conn = await self.transport.connections.get(peer_node_id)
+        if not conn:
+            entry = await self.storage.get_node(peer_node_id)
+            if not entry:
+                return None
+            try:
+                conn = await asyncio.wait_for(
+                    self.transport.connect_to_node(
+                        peer_node_id, entry.address,
+                        expected_fingerprint=entry.tls_fingerprint or None,
+                    ),
+                    timeout=timeout,
+                )
+            except Exception:
+                return None
+        loop = asyncio.get_event_loop()
+        fut: asyncio.Future = loop.create_future()
+        self._pending_reachability[peer_node_id] = fut
+        try:
+            await self.transport.send_via(
+                conn, make_reachability_probe(self.identity.node_id, peer_node_id, self.identity.address)
+            )
+            return await asyncio.wait_for(fut, timeout=timeout)
+        except Exception:
+            return None
+        finally:
+            self._pending_reachability.pop(peer_node_id, None)
+
+    async def _handle_reachability_probe(self, pkt: Packet, conn: PeerConnection):
+        """A peer is asking "can you reach me at my advertised address" — reuses the
+        same dial-back check NODE_REGISTER admission uses (_test_reachability), just
+        on-demand for self-diagnostics instead of only at join time.
+
+        Prefers the address already on file for this peer (locally-verified data over
+        a self-report); falls back to the address in the payload if we don't have them
+        yet (e.g. right after a fresh join, before the first gossip round). Either way
+        this can't be turned into an open relay for probing arbitrary third parties:
+        the node_id being tested is always conn.peer_node_id (authenticated by the
+        connection itself, never taken from the payload), and _test_reachability only
+        reports "reachable" if whoever answers at that address proves that exact
+        identity — an attacker can make us dial anywhere, but the result reveals
+        nothing beyond "does a Nevod node with this specific pubkey run there"."""
+        entry = await self.storage.get_node(conn.peer_node_id)
+        address = entry.address if entry else ""
+        tls_fingerprint = entry.tls_fingerprint if entry else ""
+        if not address:
+            try:
+                data = decode_payload(pkt.payload)
+                address = str(data.get("address", ""))
+            except Exception:
+                address = ""
+        if not address:
+            return
+        reachable = await self._test_reachability(conn.peer_node_id, address, tls_fingerprint)
+        resp = make_reachability_result(self.identity.node_id, pkt.from_addr, reachable)
+        await self.transport.send_via(conn, resp)
+
+    async def _handle_reachability_result(self, pkt: Packet):
+        fut = self._pending_reachability.get(pkt.from_addr)
+        if not fut or fut.done():
+            return
+        try:
+            data = decode_payload(pkt.payload)
+            fut.set_result(bool(data.get("reachable", False)))
+        except Exception:
+            fut.set_result(False)
 
     async def _send_node_cert(self, conn: PeerConnection, ok: bool,
                               node_table: list = None, reason: str = "",

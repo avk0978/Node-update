@@ -80,6 +80,10 @@ class T:
     TURN_RELAY_REQUEST        = "turn_relay_request"  # node-to-node: "generate TURN creds for
                                                         # my cell, I have no TURN_SECRET/coturn"
     TURN_RELAY_RESPONSE       = "turn_relay_response"  # reply carrying the generated creds
+    REACHABILITY_PROBE        = "reachability_probe"  # node-to-node: "dial my advertised
+                                                        # address back and tell me if it worked"
+                                                        # — self-diagnostics, see diagnostics.py
+    REACHABILITY_RESULT       = "reachability_result"  # reply carrying the boolean
 
 
 @dataclass
@@ -272,6 +276,29 @@ def make_node_list_response(from_node: str, to_addr: str, nodes: list) -> Packet
         payload=encode_payload({"nodes": nodes}),
         from_addr=from_node,
         to_addr=to_addr,
+    )
+
+
+def make_reachability_probe(from_node: str, to_node: str, address: str) -> Packet:
+    """`address` is the asker's own claimed reachable address — used only as a fallback
+    when the responder doesn't already have this peer in its node_table (e.g. right
+    after a fresh join, before the first gossip round). Not a trust concern: whoever
+    answers there still has to authenticate as `from_node`'s exact identity for the
+    probe to come back "reachable" (see node.py's _test_reachability)."""
+    return Packet(
+        type=T.REACHABILITY_PROBE,
+        payload=encode_payload({"address": address}),
+        from_addr=from_node,
+        to_addr=to_node,
+    )
+
+
+def make_reachability_result(from_node: str, to_node: str, reachable: bool) -> Packet:
+    return Packet(
+        type=T.REACHABILITY_RESULT,
+        payload=encode_payload({"reachable": reachable}),
+        from_addr=from_node,
+        to_addr=to_node,
     )
 
 
